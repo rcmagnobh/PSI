@@ -29,18 +29,28 @@ Guia prático de uso do **PSI**, sistema para consultório de psicologia. Ele mo
 
 ### 1.1 Instalação (uma única vez)
 
-1. Instale o **Python 3.10 ou superior** em <https://www.python.org/downloads/>.
-   Na primeira tela do instalador, **marque a opção "Add Python to PATH"**.
-2. Copie a pasta do sistema para `C:\PSI`.
+1. Copie a pasta do sistema para `C:\PSI`.
+2. Esteja conectado à internet na primeira vez que abrir o sistema.
+
+Não é preciso instalar nada manualmente: o próprio sistema verifica e instala o que faltar.
 
 ### 1.2 Abrir o sistema
 
 1. Dê dois cliques em **`iniciar.bat`**.
-2. Na **primeira vez**, ele prepara o ambiente e instala o que precisa. É necessário ter internet só nesse momento, e pode levar um minuto.
-3. O navegador abre sozinho em **http://127.0.0.1:5000**.
-   Se não abrir, digite esse endereço no navegador.
+2. Uma janela preta (terminal) mostra a verificação do ambiente:
 
-Uma janela preta (terminal) fica aberta enquanto o sistema está em uso. **Não feche essa janela enquanto estiver usando o sistema.**
+    - **Python** — se não estiver instalado (ou for uma versão antiga), é instalado automaticamente, só para o seu usuário, sem pedir senha de administrador;
+    - **Ambiente do sistema (.venv)** — criado ou reparado se necessário;
+    - **Dependências** — instaladas ou atualizadas.
+
+    Na primeira vez isso pode levar alguns minutos. Nas próximas, leva cerca de 1 segundo.
+
+3. O navegador abre sozinho em **http://127.0.0.1:5000**.
+    Se não abrir, digite esse endereço no navegador.
+
+Mensagens na janela preta: **[OK]** em verde = tudo certo; **[..]** em amarelo = instalando/reparando; **[ERRO]** em vermelho = leia a explicação (normalmente falta de internet).
+
+A janela preta fica aberta enquanto o sistema está em uso. **Não feche essa janela enquanto estiver usando o sistema.**
 
 ### 1.3 Encerrar o sistema
 
@@ -366,8 +376,11 @@ O sistema não grava dados em branco ou inconsistentes. Quando algo está errado
 
 ## 14. Dúvidas frequentes e problemas
 
-**Ao abrir o `iniciar.bat` aparece "Python não encontrado".**
-Reinstale o Python marcando **"Add Python to PATH"** e tente de novo.
+**Ao abrir o `iniciar.bat` aparece [ERRO] na instalação do Python ou das dependências.**
+Verifique a conexão com a internet e abra o `iniciar.bat` de novo — ele continua de onde parou. Se persistir, instale o Python manualmente em <https://www.python.org/downloads/> marcando **"Add Python to PATH"**.
+
+**Apareceu a mensagem "Ambiente virtual danificado... Recriando".**
+Normal após atualizar ou desinstalar o Python. O sistema refaz o ambiente sozinho; nenhum dado é afetado.
 
 **O navegador não abriu.**
 Abra manualmente o endereço <http://127.0.0.1:5000> com a janela preta aberta.

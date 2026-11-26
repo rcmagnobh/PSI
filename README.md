@@ -70,10 +70,20 @@ Toda tela tem um bloco **"Como usar esta tela"** e cada campo tem ajuda contextu
 
 ### Windows (recomendado)
 
-1. Instale o [Python 3.10+](https://www.python.org/downloads/) marcando **"Add Python to PATH"**.
-2. Dê dois cliques em **`iniciar.bat`**.
-   Na primeira vez ele cria o ambiente virtual (`.venv`) e instala o Flask — precisa de internet só nesse momento.
+1. Dê dois cliques em **`iniciar.bat`**.
+2. O script `preparar_ambiente.ps1` verifica e prepara tudo automaticamente:
+
+   | Verificação | Se faltar ou estiver com problema |
+   |---|---|
+   | Python ≥ 3.10 (launcher `py`, PATH e pastas padrão) | Instala o Python 3.13 **para o usuário atual** (sem administrador) via `winget`; sem winget, baixa o instalador oficial do python.org e instala em modo silencioso |
+   | Ambiente virtual `.venv` | Cria; se estiver corrompido ou apontar para um Python removido, apaga e recria |
+   | `pip` no ambiente virtual | Restaura com `ensurepip` |
+   | Dependências do `requirements.txt` | Instala; reinstala automaticamente quando o arquivo muda (controle por hash SHA-256) |
+
+   Internet só é necessária na primeira execução (ou quando algo precisar ser instalado). Com o ambiente pronto, a verificação leva cerca de 1 segundo.
 3. O navegador abre em **http://127.0.0.1:5000**. Para encerrar, feche a janela do terminal.
+
+> O atalho falso `python.exe` da Microsoft Store (pasta `WindowsApps`) é ignorado na detecção.
 
 ### Manual (qualquer SO)
 
@@ -106,7 +116,8 @@ PSI/
 ├── app.py               # aplicação Flask: rotas, regras de negócio, schema e backup
 ├── validacao.py         # validação e higienização de formulários (CPF, telefone, e-mail, datas, valores)
 ├── dados_exemplo.py     # gera dados fictícios para teste/demonstração
-├── iniciar.bat          # inicializador Windows (cria venv, instala dependências, sobe o sistema)
+├── iniciar.bat          # inicializador Windows: prepara o ambiente e sobe o sistema
+├── preparar_ambiente.ps1 # verifica/instala Python, .venv, pip e dependências
 ├── requirements.txt
 ├── templates/           # páginas Jinja2 (base, macros e uma por módulo)
 ├── static/style.css     # tema minimalista em tons neutros
