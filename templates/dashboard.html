@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block titulo %}Início{% endblock %}
+{% block corpo %}
+<div class="boasvindas">
+  <div>
+    <h1>{{ saudacao }}.</h1>
+    <div class="sub">{{ dia_semana }}, {{ hoje|dt }} · {{ hoje_lista|length }} sessão(ões) hoje</div>
+  </div>
+  <div class="acoes">
+    <a class="btn" href="{{ url_for('consulta_form') }}" title="Agendar ou registrar uma sessão">{{ ui.icon('plus') }}Nova consulta</a>
+    <a class="btn sec" href="{{ url_for('paciente_form') }}" title="Cadastrar um paciente">{{ ui.icon('user') }}Novo paciente</a>
+    <a class="btn sec" href="{{ url_for('caixa') }}" title="Registrar despesa ou outra receita">{{ ui.icon('wallet') }}Lançar no caixa</a>
+  </div>
+</div>
+
+{% call ui.ajuda() %}
+<ul>
+  <li><b>Indicadores</b> no topo resumem o mês atual. Passe o mouse no <span class="dica" data-tip="Exemplo de dica">?</span> de cada um para ver como é calculado.</li>
+  <li><b>Sessões de hoje</b>: use <b>Realizada</b> ou <b>Faltou</b> ao fim do atendimento; <b>Recebi</b> registra o pagamento e lança no caixa automaticamente.</li>
+  <li>Clique no <b>número em verde</b> para abrir o WhatsApp do paciente já com uma mensagem de lembrete pronta (você revisa antes de enviar).</li>
+  <li><b>Sessões sem pagamento</b> lista atendimentos realizados ainda não pagos — escolha a forma e clique em <b>Recebi</b>.</li>
+</ul>
+{% endcall %}
+
+<div class="grid g5" style="margin-bottom:18px">
+  <div class="kpi" style="--c:#2c5f6e"><div class="l">{{ ui.icon('users') }}Pacientes ativos {{ ui.dica('Pacientes com situação “Ativo” no cadastro. Inativos (alta/pausa) não entram.') }}</div><div class="v">{{ kpi.ativos }}</div></div>
+  <div class="kpi" style="--c:#4a6fa5"><div class="l">{{ ui.icon('calendar') }}Sessões no mês {{ ui.dica('Sessões com status “Realizada” dentro do mês atual.') }}</div><div class="v">{{ kpi.sessoes_mes }}</div></div>
+  <div class="kpi" style="--c:#2f7d62"><div class="l">{{ ui.icon('up') }}Recebido no mês {{ ui.dica('Soma das ENTRADAS do caixa no mês (consultas pagas + outras receitas).') }}</div><div class="v">{{ kpi.receita_mes|brl }}</div></div>
+  <div class="kpi" style="--c:#a94442"><div class="l">{{ ui.icon('down') }}Despesas no mês {{ ui.dica('Soma das SAÍDAS lançadas no caixa no mês.') }}</div><div class="v">{{ kpi.despesa_mes|brl }}</div></div>
+  <div class="kpi" style="--c:#b7791f"><div class="l">{{ ui.icon('clock') }}A receber {{ ui.dica('Total de sessões REALIZADAS que ainda não foram marcadas como pagas (todas as datas).') }}</div><div class="v">{{ kpi.a_receber|brl }}</div></div>
+</div>
+
+<div class="grid g2">
+  <div class="card">
+    <h3>{{ ui.icon('clock') }}Sessões de hoje {{ ui.dica('Lista do dia em ordem de horário. Os botões mudam o status com 1 clique.') }}</h3>
+    {% for c in hoje_lista %}
+      <div class="item">
+        <div class="hora">{{ c.hora or '--:--' }}</div>
+        {{ ui.avatar(c.nome, c.cor) }}
+        <div class="info">
+          <a class="nome" href="{{ url_for('paciente_detalhe', pid=c.paciente_id) }}">{{ c.nome }}</a>
+          <div class="meta">{{ ui.tag_status(c.status) }}{% if c.pago %}<span class="tag ok">Pago</span>{% endif %}<span>{{ c.valor|brl }}</span>
+            {{ ui.contatos(c.telefone, msg='Olá ' ~ (c.nome|primeiro_nome) ~ ', lembrando da nossa sessão hoje às ' ~ (c.hora or '') ~ '.', compacto=true) }}</div>
+        <div class="acoes" style="margin-top:8px">
+          {% if c.status == 'agendada' %}
+            <form class="inline" method="post" action="{{ url_for('consulta_status', cid=c.id, status='realizada') }}"><button class="mini ok" title="Marcar sessão como realizada">{{ ui.icon('check') }}Realizada</button></form>
+            <form class="inline" method="post" action="{{ url_for('consulta_status', cid=c.id, status='faltou') }}"><button class="mini sec" title="Paciente não compareceu">{{ ui.icon('alert') }}Faltou</button></form>
+          {% endif %}
+          {% if not c.pago and c.status in ('agendada','realizada') and c.valor > 0 %}
+            <form class="inline" method="post" action="{{ url_for('consulta_pagar', cid=c.id) }}" title="Registra o pagamento e lança no caixa">
+              <select name="forma" style="width:auto;padding:4px 6px;font-size:12px">{% for fp in FORMAS_PGTO %}<option>{{ fp }}</option>{% endfor %}</select>
+              <button class="mini sec">{{ ui.icon('money') }}Recebi</button></form>
+          {% endif %}
+          <a class="btn mini sec" href="{{ url_for('consulta_form', cid=c.id, voltar=url_for('dashboard')) }}" title="Abrir sessão para escrever a evolução">{{ ui.icon('note') }}Evolução</a>
+        </div>
+        </div>
+      </div>
+    {% else %}
+      {{ ui.vazio("Nenhuma sessão marcada para hoje.", 'calendar') }}
+    {% endfor %}
+  </div>
+
+  <div class="card">
+    <h3>{{ ui.icon('calendar') }}Próximas sessões {{ ui.dica('As próximas 8 sessões agendadas a partir de amanhã. O link verde abre o WhatsApp com lembrete pronto.') }}</h3>
+    {% for c in proximas %}
+      <div class="item">
+        {{ ui.avatar(c.nome, c.cor) }}
+        <div class="info"><a class="nome" href="{{ url_for('paciente_detalhe', pid=c.paciente_id) }}">{{ c.nome }}</a>
+          <div class="meta"><span>{{ c.data|dt }} · {{ c.hora or '--:--' }}</span>
+            {{ ui.contatos(c.telefone, msg='Olá ' ~ (c.nome|primeiro_nome) ~ ', confirmando nossa sessão em ' ~ (c.data|dt) ~ ' às ' ~ (c.hora or '') ~ '. Posso confirmar?', compacto=true) }}</div></div>
+        <span class="tag neutra">{{ c.valor|brl }}</span>
+      </div>
+    {% else %}
+      {{ ui.vazio("Nenhuma sessão agendada à frente.", 'calendar') }}
+    {% endfor %}
+  </div>
+
+  <div class="card">
+    <h3>{{ ui.icon('money') }}Sessões realizadas sem pagamento {{ ui.dica('Atendimentos com status Realizada que ainda não foram pagos. Ao clicar em Recebi, o valor entra no caixa na data da sessão.') }}</h3>
+    {% for c in pendentes %}
+      <div class="item">
+        {{ ui.avatar(c.nome, c.cor) }}
+        <div class="info"><a class="nome" href="{{ url_for('paciente_detalhe', pid=c.paciente_id) }}">{{ c.nome }}</a>
+          <div class="meta">Sessão de {{ c.data|dt }} {{ ui.contatos(c.telefone, compacto=true) }}</div></div>
+        <b class="neg">{{ c.valor|brl }}</b>
+        {% if c.valor > 0 %}
+        <form class="inline" method="post" action="{{ url_for('consulta_pagar', cid=c.id) }}">
+          <select name="forma" style="width:auto;padding:4px 6px;font-size:12px" title="Forma de pagamento">{% for fp in FORMAS_PGTO %}<option>{{ fp }}</option>{% endfor %}</select>
+          <button class="mini ok">Recebi</button></form>
+        {% endif %}
+      </div>
+    {% else %}
+      {{ ui.vazio("Nenhuma pendência de pagamento.", 'check') }}
+    {% endfor %}
+  </div>
+
+  <div class="card">
+    <h3>{{ ui.icon('gift') }}Aniversariantes do mês {{ ui.dica('Pacientes ativos que fazem aniversário neste mês (precisa da data de nascimento no cadastro).') }}</h3>
+    {% for a in aniversariantes %}
+      <div class="item">
+        {{ ui.avatar(a.nome, a.cor) }}
+        <div class="info"><a class="nome" href="{{ url_for('paciente_detalhe', pid=a.id) }}">{{ a.nome }}</a>
+          <div class="meta"><span>{{ a.nascimento[8:10] }}/{{ a.nascimento[5:7] }} · {{ (a.nascimento|idade) + (0 if a.nascimento[5:] <= hoje[5:] else 1) }} anos</span>
+          {{ ui.contatos(a.telefone, compacto=true) }}</div></div>
+      </div>
+    {% else %}
+      {{ ui.vazio("Nenhum aniversariante neste mês.", 'gift') }}
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

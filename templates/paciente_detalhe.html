@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block titulo %}{{ p.nome }}{% endblock %}
+{% block corpo %}
+<div class="card">
+  <div class="topo" style="margin:0;align-items:center">
+    <div class="perfil">
+      {{ ui.avatar(p.nome, p.cor, true) }}
+      <div>
+        <h2>{{ p.nome }} {% if not p.ativo %}<span class="tag neutra">Inativo</span>{% endif %}</h2>
+        <div class="sub">
+          {% if p.nascimento %}{{ p.nascimento|idade }} anos ({{ p.nascimento|dt }}) · {% endif %}cadastrado em {{ p.criado_em|dt }}
+          {% if proxima %} · próxima sessão: <b>{{ proxima.data|dt }} {{ proxima.hora or '' }}</b>{% endif %}
+        </div>
+        <div style="margin-top:6px">{{ ui.contatos(p.telefone, p.email, 'Olá ' ~ (p.nome|primeiro_nome) ~ ', tudo bem?') }}
+          {% if not p.telefone and not p.email %}<span class="cinza">Sem contato — <a href="{{ url_for('paciente_form', pid=p.id) }}">adicionar</a></span>{% endif %}</div>
+        <div class="mini-kpi">
+          <div title="Sessões com status Realizada"><b>{{ resumo.realizadas or 0 }}</b>sessões</div>
+          <div title="Sessões com status Faltou"><b>{{ resumo.faltas or 0 }}</b>faltas</div>
+          <div title="Sessões futuras agendadas"><b>{{ resumo.agendadas or 0 }}</b>agendadas</div>
+          <div title="Total já pago"><b class="pos">{{ resumo.pago|brl }}</b>pago</div>
+          <div title="Sessões realizadas e não pagas"><b class="{{ 'neg' if resumo.devendo }}">{{ resumo.devendo|brl }}</b>em aberto</div>
+        </div>
+      </div>
+    </div>
+    <div class="acoes">
+      <a class="btn" href="{{ url_for('consulta_form', pid=p.id) }}">{{ ui.icon('plus') }}Nova consulta</a>
+      <a class="btn sec" href="{{ url_for('paciente_form', pid=p.id) }}">{{ ui.icon('edit') }}Editar cadastro</a>
+    </div>
+  </div>
+</div>
+
+<div class="tabs">
+  <a class="{{ 'on' if aba=='consultas' }}" href="?aba=consultas">{{ ui.icon('list') }}Histórico / prontuário ({{ consultas|length }})</a>
+  <a class="{{ 'on' if aba=='medicacoes' }}" href="?aba=medicacoes">{{ ui.icon('pill') }}Medicações ({{ meds|selectattr('ativo')|list|length }} em uso)</a>
+  <a class="{{ 'on' if aba=='dados' }}" href="?aba=dados">{{ ui.icon('info') }}Dados e queixa</a>
+</div>
+
+{% if aba == 'consultas' %}
+  {% call ui.ajuda('Como funciona o histórico') %}
+  <ul>
+    <li>Cada cartão é uma sessão, da mais recente para a mais antiga. A bolinha mostra o status (azul agendada, verde realizada, âmbar falta, vermelha cancelada).</li>
+    <li>Clique em <b>Abrir</b> para escrever a evolução/anotações, mudar status, valor ou pagamento.</li>
+    <li><b>Recebi</b> registra o pagamento e lança no caixa automaticamente (só aparece para sessões de hoje ou anteriores).</li>
+    <li>As anotações são o <b>registro documental</b> do atendimento — escreva de forma objetiva; ficam só neste computador.</li>
+  </ul>
+  {% endcall %}
+  <div class="timeline">
+  {% for c in consultas %}
+    {% set st = STATUS[c.status] %}
+    <div class="tl">
+      <span class="dot" style="background:{{ st[1] }}"></span>
+      <div class="card">
+        <div class="cab">
+          <div class="acoes"><b>{{ c.data|dt }}</b><span class="cinza">{{ c.hora or '' }} · {{ c.duracao }} min</span>
+            {{ ui.tag_status(c.status) }}
+            {% if c.pago %}<span class="tag ok">Pago · {{ c.forma_pagamento or '' }}</span>
+            {% elif c.status=='realizada' %}<span class="tag no">Não pago</span>{% endif %}
+          </div>
+          <div class="acoes">
+            <b>{{ c.valor|brl }}</b>
+            {% if not c.pago and c.valor > 0 and (c.status=='realizada' or (c.status=='agendada' and c.data<=hoje)) %}
+              <form class="inline" method="post" action="{{ url_for('consulta_pagar', cid=c.id) }}">
+                <select name="forma" style="width:auto;padding:4px 6px;font-size:12px" title="Forma de pagamento">{% for fp in FORMAS_PGTO %}<option>{{ fp }}</option>{% endfor %}</select>
+                <button class="mini ok">Recebi</button></form>
+            {% endif %}
+            <a class="btn mini sec" href="{{ url_for('consulta_form', cid=c.id) }}">{{ ui.icon('note') }}Abrir</a>
+          </div>
+        </div>
+        {% if c.anotacoes %}<div class="nota">{{ c.anotacoes }}</div>{% endif %}
+      </div>
+    </div>
+  {% else %}
+    <div class="card">{{ ui.vazio("Nenhuma sessão registrada ainda. Use “Nova consulta” para agendar a primeira.", 'calendar') }}</div>
+  {% endfor %}
+  </div>
+
+{% elif aba == 'medicacoes' %}
+  {% call ui.ajuda('Como registrar medicações') %}
+  <ul>
+    <li>Registre os medicamentos que o paciente <b>informou</b> estar tomando (prescritos por psiquiatra/médico). Isso não é prescrição.</li>
+    <li>Quando o paciente parar ou trocar o remédio, <b>edite e marque como Suspensa</b> e informe a data de término — assim o histórico fica completo.</li>
+    <li>O sistema não deixa cadastrar o mesmo medicamento duas vezes como “em uso”.</li>
+  </ul>
+  {% endcall %}
+  {% set mv = med_val or {} %}
+  <div class="grid g3" style="margin-bottom:16px">
+  {% for m in meds %}
+    {% set editando = (med_id == m.id) %}
+    {% set val = mv if editando else m %}
+    <div class="med {{ 'off' if not m.ativo }}">
+      <h4>{{ ui.icon('pill') }}{{ m.nome }} {% if not m.ativo %}<span class="tag neutra">Suspensa</span>{% else %}<span class="tag ok">Em uso</span>{% endif %}</h4>
+      <div class="linha"><b>Dosagem:</b> {{ m.dosagem or '—' }} · <b>Frequência:</b> {{ m.frequencia or '—' }}</div>
+      <div class="linha"><b>Prescritor:</b> {{ m.prescritor or '—' }}</div>
+      <div class="linha"><b>Período:</b> {{ m.inicio|dt }}{% if m.fim %} até {{ m.fim|dt }}{% endif %}</div>
+      {% if m.obs %}<div class="linha"><b>Obs.:</b> {{ m.obs }}</div>{% endif %}
+      <details class="editar" {{ 'open' if editando }}>
+        <summary>{{ ui.icon('edit') }} Editar / suspender</summary>
+        <form method="post" action="{{ url_for('medicacao_salvar', pid=p.id, mid=m.id) }}" class="form" style="margin-top:8px">
+          {% set E = erros if editando else {} %}
+          <div class="campo">{{ ui.rotulo('nome' ~ m.id, 'Medicamento', '', true) }}<input id="nome{{ m.id }}" name="nome" value="{{ val.nome or '' }}" required minlength="2" maxlength="100" class="{{ ui.inv('nome', E) }}">{{ ui.erro('nome', E) }}</div>
+          <div class="grid g2" style="gap:8px">
+            <div class="campo"><label>Dosagem</label><input name="dosagem" maxlength="60" value="{{ val.dosagem or '' }}"></div>
+            <div class="campo"><label>Frequência</label><input name="frequencia" maxlength="100" value="{{ val.frequencia or '' }}"></div>
+          </div>
+          <div class="campo"><label>Prescritor</label><input name="prescritor" maxlength="100" value="{{ val.prescritor or '' }}" class="{{ ui.inv('prescritor', E) }}">{{ ui.erro('prescritor', E) }}</div>
+          <div class="grid g2" style="gap:8px">
+            <div class="campo"><label>Início</label><input type="date" name="inicio" value="{{ val.inicio or '' }}" class="{{ ui.inv('inicio', E) }}">{{ ui.erro('inicio', E) }}</div>
+            <div class="campo"><label>Término</label><input type="date" name="fim" value="{{ val.fim or '' }}" class="{{ ui.inv('fim', E) }}">{{ ui.erro('fim', E) }}</div>
+          </div>
+          <div class="campo"><label>Situação</label><select name="ativo">
+            <option value="1" {{ 'selected' if (val.ativo|string) != '0' }}>Em uso</option><option value="0" {{ 'selected' if (val.ativo|string) == '0' }}>Suspensa</option></select></div>
+          <div class="campo"><label>Observação</label><input name="obs" maxlength="500" value="{{ val.obs or '' }}"></div>
+          <button class="mini ok">{{ ui.icon('save') }}Salvar</button>
+        </form>
+        <form method="post" action="{{ url_for('medicacao_excluir', mid=m.id) }}" onsubmit="return confirm('Excluir {{ m.nome }}? Prefira marcar como Suspensa para manter o histórico.')" style="margin-top:6px">
+          <button class="mini perigo">{{ ui.icon('trash') }}Excluir</button></form>
+      </details>
+    </div>
+  {% else %}
+    <div class="card" style="grid-column:1/-1">{{ ui.vazio("Nenhuma medicação registrada.", 'pill') }}</div>
+  {% endfor %}
+  </div>
+  {% set novo = not med_id %}
+  {% set E = erros if novo else {} %}
+  {% set val = mv if novo else {} %}
+  <div class="card">
+    <h3>{{ ui.icon('plus') }}Adicionar medicação</h3>
+    <form method="post" action="{{ url_for('medicacao_salvar', pid=p.id) }}" class="form">
+      <div class="grid g4" style="gap:12px">
+        <div class="campo">{{ ui.rotulo('m_nome', 'Medicamento', 'Nome comercial ou princípio ativo, como o paciente informou. Mínimo 2 caracteres.', true) }}
+          <input id="m_nome" name="nome" required minlength="2" maxlength="100" placeholder="Ex.: Sertralina" class="{{ ui.inv('nome', E) }}" value="{{ val.nome or '' }}" data-msg-vazio="Informe o nome do medicamento.">{{ ui.erro('nome', E) }}</div>
+        <div class="campo">{{ ui.rotulo('m_dos', 'Dosagem', 'Quantidade por tomada. Ex.: 50 mg, 1 comprimido, 10 gotas.') }}
+          <input id="m_dos" name="dosagem" maxlength="60" placeholder="50 mg" value="{{ val.dosagem or '' }}" class="{{ ui.inv('dosagem', E) }}">{{ ui.erro('dosagem', E) }}</div>
+        <div class="campo">{{ ui.rotulo('m_freq', 'Frequência', 'Quantas vezes e quando. Ex.: 1x ao dia pela manhã; se necessário.') }}
+          <input id="m_freq" name="frequencia" maxlength="100" placeholder="1x ao dia, manhã" value="{{ val.frequencia or '' }}" class="{{ ui.inv('frequencia', E) }}">{{ ui.erro('frequencia', E) }}</div>
+        <div class="campo">{{ ui.rotulo('m_presc', 'Prescritor', 'Profissional que receitou (psiquiatra, clínico, neurologista). Útil para contato multiprofissional.') }}
+          <input id="m_presc" name="prescritor" maxlength="100" placeholder="Dr(a). Nome — Psiquiatra" value="{{ val.prescritor or '' }}" class="{{ ui.inv('prescritor', E) }}">{{ ui.erro('prescritor', E) }}</div>
+        <div class="campo">{{ ui.rotulo('m_ini', 'Início', 'Quando o paciente começou a tomar (aproximado, se ele não souber).') }}
+          <input type="date" id="m_ini" name="inicio" value="{{ val.inicio or hoje }}" class="{{ ui.inv('inicio', E) }}">{{ ui.erro('inicio', E) }}</div>
+        <div class="campo">{{ ui.rotulo('m_fim', 'Término', 'Deixe vazio se ainda está em uso. Não pode ser anterior ao início.') }}
+          <input type="date" id="m_fim" name="fim" value="{{ val.fim or '' }}" class="{{ ui.inv('fim', E) }}">{{ ui.erro('fim', E) }}</div>
+        <div class="campo" style="grid-column:span 2">{{ ui.rotulo('m_obs', 'Observação', 'Efeitos relatados, ajustes de dose, adesão, etc. Até 500 caracteres.') }}
+          <input id="m_obs" name="obs" maxlength="500" placeholder="Efeitos relatados, ajustes…" value="{{ val.obs or '' }}" class="{{ ui.inv('obs', E) }}">{{ ui.erro('obs', E) }}</div>
+      </div>
+      <input type="hidden" name="ativo" value="1">
+      <button class="ok">{{ ui.icon('save') }}Adicionar medicação</button>
+    </form>
+  </div>
+
+{% else %}
+  <div class="grid g2">
+    <div class="card"><h3>{{ ui.icon('note') }}Queixa principal</h3><div style="white-space:pre-wrap">{{ p.queixa or '—' }}</div></div>
+    <div class="card"><h3>{{ ui.icon('info') }}Observações</h3><div style="white-space:pre-wrap">{{ p.observacoes or '—' }}</div></div>
+    <div class="card"><h3>{{ ui.icon('user') }}Cadastro</h3>
+      <div class="item"><span class="cinza">CPF</span><b style="margin-left:auto">{{ p.cpf or '—' }}</b></div>
+      <div class="item"><span class="cinza">Celular</span><span style="margin-left:auto">{{ ui.contatos(p.telefone) if p.telefone else '—' }}</span></div>
+      <div class="item"><span class="cinza">E-mail</span><span style="margin-left:auto">{% if p.email %}<a href="mailto:{{ p.email }}">{{ p.email }}</a>{% else %}—{% endif %}</span></div>
+      <div class="item"><span class="cinza">Endereço</span><b style="margin-left:auto;text-align:right">{{ p.endereco or '—' }}</b></div>
+      <div class="item"><span class="cinza">Emergência</span><b style="margin-left:auto;text-align:right">{{ p.contato_emergencia or '—' }}</b></div>
+      <div class="item"><span class="cinza">Valor da sessão</span><b style="margin-left:auto">{{ p.valor_sessao|brl }}</b></div>
+    </div>
+    <div class="card zona-perigo"><h3>{{ ui.icon('alert') }}Excluir paciente</h3>
+      <p class="cinza" style="margin-top:0">Prefira <b>Editar → Situação: Inativo</b>. Excluir apaga o cadastro, <b>todo o histórico de sessões, medicações e os lançamentos de caixa</b> deste paciente. Um backup é feito automaticamente antes.</p>
+      <form method="post" action="{{ url_for('paciente_excluir', pid=p.id) }}" class="form" onsubmit="return confirm('Confirma a exclusão definitiva de {{ p.nome }}?')">
+        {{ ui.rotulo('confirma', 'Digite EXCLUIR para confirmar', 'Proteção contra clique acidental.') }}
+        <div class="acoes"><input id="confirma" name="confirma" required pattern="[Ee][Xx][Cc][Ll][Uu][Ii][Rr]" data-msg="Digite exatamente EXCLUIR" style="max-width:200px" autocomplete="off">
+        <button class="perigo">{{ ui.icon('trash') }}Excluir definitivamente</button></div>
+      </form>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

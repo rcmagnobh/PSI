@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block titulo %}Agenda{% endblock %}
+{% block corpo %}
+<div class="topo">
+  <div><h1>{{ ui.icon('calendar') }}Agenda da semana</h1><div class="sub">{{ dias[0].isoformat()|dt }} a {{ dias[-1].isoformat()|dt }}</div></div>
+  <div class="acoes">
+    <a class="btn sec" href="?d={{ ant }}" title="Semana anterior">{{ ui.icon('left') }}Anterior</a>
+    <a class="btn sec" href="{{ url_for('agenda') }}" title="Voltar para a semana atual">Hoje</a>
+    <a class="btn sec" href="?d={{ prox }}" title="Próxima semana">Próxima{{ ui.icon('right') }}</a>
+    <form method="get" class="inline" title="Ir para a semana de uma data"><input type="date" name="d" onchange="this.form.submit()" style="width:auto"></form>
+  </div>
+</div>
+{% call ui.ajuda() %}
+<ul>
+  <li>Cada coluna é um dia; a coluna destacada é <b>hoje</b>. Use <b>Anterior/Próxima</b> ou escolha uma data para navegar.</li>
+  <li>Clique numa sessão para abrir, mudar o status, registrar pagamento ou escrever a evolução.</li>
+  <li><b>+ Agendar</b> abre uma nova consulta já com aquele dia preenchido.</li>
+  <li>O ícone verde abre o WhatsApp do paciente com uma mensagem de confirmação pronta.</li>
+  <li>Sessões canceladas aparecem riscadas e não entram no financeiro.</li>
+</ul>
+{% endcall %}
+<div class="semana">
+  {% for d in dias %}
+  {% set iso = d.isoformat() %}
+  <div class="dia {{ 'hoje' if d == hoje_d }}">
+    <div class="cab">{{ DIAS[d.weekday()] }}<b>{{ '%02d'|format(d.day) }}</b>{{ MESES[d.month-1] }}</div>
+    <div class="corpo">
+      {% for c in por_dia[iso] %}
+        <div class="ev st-{{ c.status }}" style="--c:{{ c.cor }}">
+          <a href="{{ url_for('consulta_form', cid=c.id, voltar=request.full_path) }}" style="color:inherit;display:block">
+            <b>{{ c.hora or '--:--' }}</b>{{ c.nome }}
+            <div class="st">{{ ui.icon(STATUS[c.status][2]) }}{{ STATUS[c.status][0] }}{% if c.pago %} · pago{% endif %}</div></a>
+          {% set wa = c.telefone|whatsapp('Olá ' ~ (c.nome|primeiro_nome) ~ ', confirmando nossa sessão em ' ~ (c.data|dt) ~ ' às ' ~ (c.hora or '') ~ '.') %}
+          {% if wa and c.status == 'agendada' %}<a class="wa" href="{{ wa }}" target="_blank" rel="noopener" title="Enviar confirmação pelo WhatsApp" style="font-size:12px;display:inline-flex;gap:4px;margin-top:3px">{{ ui.icon('chat') }}confirmar</a>{% endif %}
+        </div>
+      {% endfor %}
+      <a class="add" href="{{ url_for('consulta_form', data=iso, voltar=request.full_path) }}">{{ ui.icon('plus') }}Agendar</a>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+<div class="acoes" style="margin-top:14px">
+  {% for k, st in STATUS.items() %}{{ ui.tag_status(k) }}{% endfor %}
+</div>
+{% endblock %}

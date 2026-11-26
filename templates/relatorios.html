@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block titulo %}Relatórios{% endblock %}
+{% block corpo %}
+<div class="topo"><div><h1>{{ ui.icon('chart') }}Relatórios</h1><div class="sub">Últimos 12 meses e acumulado de {{ ano }}</div></div>
+  <button class="sec" onclick="window.print()" title="Imprimir ou salvar em PDF">{{ ui.icon('print') }}Imprimir</button></div>
+{% call ui.ajuda('Como ler os relatórios') %}
+<ul>
+  <li>Os números vêm do <b>caixa</b> (financeiro) e das <b>sessões</b> (atendimentos). Passe o mouse sobre as barras para ver os valores.</li>
+  <li><b>Presença</b> = realizadas ÷ (realizadas + faltas). Canceladas não entram na conta.</li>
+  <li><b>Inadimplência</b> lista quem tem sessão realizada e não paga — o telefone abre o WhatsApp.</li>
+  <li>Para salvar em PDF, clique em <b>Imprimir</b> e escolha “Salvar como PDF”.</li>
+</ul>
+{% endcall %}
+
+<div class="card" style="margin-bottom:16px">
+  <div class="topo" style="margin-bottom:4px"><h3 style="margin:0">{{ ui.icon('chart') }}Entradas x saídas por mês {{ ui.dica('Soma mensal dos lançamentos do caixa. Verde = entradas; vermelho = saídas.') }}</h3>
+    <div class="leg"><span><i style="background:#2f7d62"></i>Entradas</span><span><i style="background:#b4605e"></i>Saídas</span></div></div>
+  <div class="barras">
+    {% for x in serie %}
+    <div class="col">
+      <div class="par">
+        <div class="b e" style="height:{{ (x.e / maximo * 100)|round(1) }}%" data-v="Entradas {{ x.e|brl }}"></div>
+        <div class="b s" style="height:{{ (x.s / maximo * 100)|round(1) }}%" data-v="Saídas {{ x.s|brl }}"></div>
+      </div>
+      <div class="rot">{{ x.rotulo }}</div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="grid g2" style="margin-bottom:16px">
+  <div class="card">
+    <h3>{{ ui.icon('calendar') }}Sessões realizadas por mês {{ ui.dica('Quantidade de sessões com status Realizada em cada mês.') }}</h3>
+    <div class="barras" style="height:180px">
+      {% for x in serie %}
+      <div class="col"><div class="par"><div class="b n" style="height:{{ (x.n / max_n * 100)|round(1) }}%" data-v="{{ x.n }} sessões"></div></div>
+        <div class="rot">{{ x.rotulo[:3] }}</div></div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="card">
+    <h3>{{ ui.icon('check') }}Comparecimento em {{ ano }} {{ ui.dica('Distribuição dos status das sessões de 01/01 até hoje.') }}</h3>
+    {% set ns = namespace(acc=0, grad=[]) %}
+    {% for r in status_dist %}
+      {% set ini = ns.acc %}{% set ns.acc = ns.acc + r.n / total_status * 100 %}
+      {% set ns.grad = ns.grad + [STATUS[r.status][1] ~ ' ' ~ ini|round(2) ~ '% ' ~ ns.acc|round(2) ~ '%'] %}
+    {% endfor %}
+    {% set realizadas = (status_dist|selectattr('status','equalto','realizada')|map(attribute='n')|sum) %}
+    {% set faltas = (status_dist|selectattr('status','equalto','faltou')|map(attribute='n')|sum) %}
+    <div class="donut">
+      <div class="anel" style="background:conic-gradient({{ ns.grad|join(',') if ns.grad else '#e4e7eb 0 100%' }})">
+        <div>{{ ((realizadas / ((realizadas + faltas) or 1)) * 100)|round|int }}%<small>presença</small></div></div>
+      <div style="flex:1">
+        {% for r in status_dist %}
+          <div class="item">{{ ui.tag_status(r.status) }}<b style="margin-left:auto">{{ r.n }}</b></div>
+        {% else %}<div class="vazio">Sem dados ainda.</div>{% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>{{ ui.icon('money') }}Recebimentos por forma ({{ ano }}) {{ ui.dica('Entradas do ano agrupadas pela forma de pagamento.') }}</h3>
+    {% for r in formas %}
+      <div class="hbar"><div class="t"><span>{{ r.forma }}</span><b>{{ r.v|brl }}</b></div>
+        <div class="trilho"><div style="width:{{ (r.v/total_formas*100)|round(1) }}%"></div></div></div>
+    {% else %}{{ ui.vazio("Sem recebimentos ainda.", 'money') }}{% endfor %}
+  </div>
+
+  <div class="card">
+    <h3>{{ ui.icon('down') }}Despesas por categoria ({{ ano }}) {{ ui.dica('Saídas do ano agrupadas por categoria.') }}</h3>
+    {% for r in despesas %}
+      <div class="hbar"><div class="t"><span>{{ r.categoria }}</span><b>{{ r.v|brl }}</b></div>
+        <div class="trilho"><div style="width:{{ (r.v/total_desp*100)|round(1) }}%;background:#b4605e"></div></div></div>
+    {% else %}{{ ui.vazio("Sem despesas lançadas.", 'wallet') }}{% endfor %}
+  </div>
+
+  <div class="card">
+    <h3>{{ ui.icon('users') }}Pacientes com mais sessões ({{ ano }})</h3>
+    {% for t in top %}
+      <div class="item">{{ ui.avatar(t.nome, t.cor) }}
+        <div class="info"><a class="nome" href="{{ url_for('paciente_detalhe', pid=t.id) }}">{{ t.nome }}</a>
+          <div class="meta">{{ t.v|brl }} faturado</div></div>
+        <span class="tag neutra">{{ t.n }} sessões</span></div>
+    {% else %}{{ ui.vazio("Sem sessões realizadas.", 'users') }}{% endfor %}
+  </div>
+
+  <div class="card">
+    <h3>{{ ui.icon('alert') }}Inadimplência {{ ui.dica('Sessões realizadas e não pagas, de qualquer data, agrupadas por paciente.') }}</h3>
+    {% for i in inad %}
+      <div class="item">{{ ui.avatar(i.nome, i.cor) }}
+        <div class="info"><a class="nome" href="{{ url_for('paciente_detalhe', pid=i.id) }}">{{ i.nome }}</a>
+          <div class="meta">{{ i.n }} sessão(ões) desde {{ i.desde|dt }} {{ ui.contatos(i.telefone) }}</div></div>
+        <b class="neg">{{ i.v|brl }}</b></div>
+    {% else %}{{ ui.vazio("Nenhuma pendência.", 'check') }}{% endfor %}
+  </div>
+</div>
+{% endblock %}

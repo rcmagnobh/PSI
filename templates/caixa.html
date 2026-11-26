@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block titulo %}Caixa{% endblock %}
+{% block corpo %}
+<div class="topo">
+  <div><h1>{{ ui.icon('wallet') }}Fluxo de caixa</h1><div class="sub">Mês de {{ titulo }}</div></div>
+  <div class="acoes">
+    <a class="btn sec" href="?m={{ ant }}" title="Mês anterior">{{ ui.icon('left') }}</a>
+    <input type="month" value="{{ m }}" onchange="if(this.value)location='?m='+this.value" style="width:auto" title="Escolher mês">
+    <a class="btn sec" href="?m={{ prox }}" title="Próximo mês">{{ ui.icon('right') }}</a>
+  </div>
+</div>
+{% call ui.ajuda() %}
+<ul>
+  <li><b>Pagamentos de sessões entram sozinhos</b> aqui quando você marca “pago” (identificados pelo ícone de link). Não lance de novo manualmente.</li>
+  <li>Use <b>Novo lançamento</b> para despesas (aluguel, supervisão, impostos…) e receitas que não são sessões (palestras, avaliações).</li>
+  <li><b>Saldo anterior</b> é a soma de tudo que entrou menos tudo que saiu antes deste mês; <b>saldo final</b> = anterior + entradas − saídas.</li>
+  <li>Todos os campos do lançamento são obrigatórios; o valor precisa ser maior que zero.</li>
+  <li>Excluir um lançamento de sessão também <b>desmarca o pagamento</b> da sessão.</li>
+</ul>
+{% endcall %}
+<div class="grid g4" style="margin-bottom:16px">
+  <div class="kpi" style="--c:#475569"><div class="l">{{ ui.icon('db') }}Saldo anterior {{ ui.dica('Entradas menos saídas de todos os meses anteriores a este.') }}</div><div class="v">{{ saldo_ant|brl }}</div></div>
+  <div class="kpi" style="--c:#2f7d62"><div class="l">{{ ui.icon('up') }}Entradas {{ ui.dica('Tudo que entrou neste mês.') }}</div><div class="v">{{ ent|brl }}</div></div>
+  <div class="kpi" style="--c:#a94442"><div class="l">{{ ui.icon('down') }}Saídas {{ ui.dica('Tudo que saiu neste mês.') }}</div><div class="v">{{ sai|brl }}</div></div>
+  <div class="kpi" style="--c:{{ '#2c5f6e' if ent-sai >= 0 else '#a94442' }}"><div class="l">{{ ui.icon('money') }}Resultado do mês {{ ui.dica('Entradas − saídas deste mês. Saldo final = saldo anterior + resultado.') }}</div>
+    <div class="v {{ 'neg' if ent-sai < 0 }}">{{ (ent-sai)|brl }}</div><div class="cinza" style="font-size:12px">Saldo final: {{ (saldo_ant+ent-sai)|brl }}</div></div>
+</div>
+
+<div class="card" style="margin-bottom:16px">
+  <h3>{{ ui.icon('plus') }}Novo lançamento</h3>
+  <form method="post" class="form" action="{{ url_for('caixa', m=m) }}">
+    <div class="grid" style="grid-template-columns:140px 160px 170px minmax(180px,2fr) 130px 160px auto;gap:10px;align-items:start">
+      <div>{{ ui.rotulo('tipo', 'Tipo', 'Saída: dinheiro que sai (despesa). Entrada: dinheiro que entra (receita que não seja sessão).', true) }}
+        <select name="tipo" id="tipo" onchange="cats()" class="{{ ui.inv('tipo') }}">
+        <option value="saida" {{ 'selected' if val.tipo != 'entrada' }}>Saída</option><option value="entrada" {{ 'selected' if val.tipo == 'entrada' }}>Entrada</option></select>{{ ui.erro('tipo') }}</div>
+      <div>{{ ui.rotulo('data', 'Data', 'Data em que o valor entrou/saiu. Até 1 ano à frente (para contas programadas).', true) }}
+        <input type="date" id="data" name="data" value="{{ val.data or hoje }}" required class="{{ ui.inv('data') }}">{{ ui.erro('data') }}</div>
+      <div>{{ ui.rotulo('cat', 'Categoria', 'Agrupa os lançamentos no relatório de despesas. As opções mudam conforme o tipo.', true) }}
+        <select name="categoria" id="cat" class="{{ ui.inv('categoria') }}"></select>{{ ui.erro('categoria') }}</div>
+      <div>{{ ui.rotulo('descricao', 'Descrição', 'O que é este lançamento. Ex.: Aluguel da sala — novembro. Mínimo 3 caracteres.', true) }}
+        <input id="descricao" name="descricao" required minlength="3" maxlength="150" placeholder="Ex.: Aluguel da sala" class="{{ ui.inv('descricao') }}"
+               value="{{ val.descricao or '' }}" data-msg-vazio="Descreva o lançamento.">{{ ui.erro('descricao') }}</div>
+      <div>{{ ui.rotulo('valor', 'Valor', 'Maior que zero. Use vírgula para centavos: 1.200,00', true) }}
+        <input id="valor" name="valor" data-mask="moeda" inputmode="decimal" placeholder="0,00" required class="{{ ui.inv('valor') }}"
+               value="{{ val.valor or '' }}" data-msg-vazio="Informe o valor.">{{ ui.erro('valor') }}</div>
+      <div>{{ ui.rotulo('forma', 'Forma', 'Meio de pagamento/recebimento.') }}
+        <select id="forma" name="forma" class="{{ ui.inv('forma') }}">{% for fp in FORMAS_PGTO %}<option {{ 'selected' if val.forma == fp }}>{{ fp }}</option>{% endfor %}</select></div>
+      <div><label>&nbsp;</label><button class="ok">{{ ui.icon('save') }}Lançar</button></div>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <h3>{{ ui.icon('list') }}Lançamentos de {{ titulo }}</h3>
+  {% if lanc %}
+  <table>
+    <tr><th>Data</th><th>Tipo</th><th>Categoria</th><th>Descrição</th><th>Forma</th><th class="num">Valor</th><th></th></tr>
+    {% for l in lanc %}
+    <tr>
+      <td>{{ l.data|dt }}</td>
+      <td>{% if l.tipo=='entrada' %}<span class="tag ok">{{ ui.icon('up') }}Entrada</span>{% else %}<span class="tag no">{{ ui.icon('down') }}Saída</span>{% endif %}</td>
+      <td>{{ l.categoria or '—' }}</td>
+      <td>{{ l.descricao or '' }} {% if l.consulta_id %}<span class="tag neutra" title="Gerado automaticamente pelo pagamento de uma sessão">sessão</span>{% endif %}</td>
+      <td class="cinza">{{ l.forma or '' }}</td>
+      <td class="num {{ 'pos' if l.tipo=='entrada' else 'neg' }}">{{ '+' if l.tipo=='entrada' else '−' }} {{ l.valor|brl }}</td>
+      <td><form class="inline" method="post" action="{{ url_for('caixa_excluir', lid=l.id) }}"
+            onsubmit="return confirm('{{ 'Isto também desmarca o pagamento da sessão. ' if l.consulta_id }}Excluir este lançamento?')">
+            <button class="mini perigo" title="Excluir lançamento">{{ ui.icon('trash') }}</button></form></td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}{{ ui.vazio("Nenhum lançamento neste mês.", 'wallet') }}{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  const C = {saida: {{ CAT_SAIDA|tojson }}, entrada: {{ CAT_ENTRADA|tojson }}}, atual = {{ (val.categoria or '')|tojson }};
+  function cats(){ const t = document.getElementById('tipo').value;
+    document.getElementById('cat').innerHTML = C[t].map(c => `<option ${c===atual?'selected':''}>${c}</option>`).join(''); }
+  cats();
+</script>
+{% endblock %}

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block titulo %}Configurações{% endblock %}
+{% block corpo %}
+<div class="topo"><div><h1>{{ ui.icon('gear') }}Configurações</h1><div class="sub">Banco de dados, backups e limpeza</div></div></div>
+{% call ui.ajuda() %}
+<ul>
+  <li>Todos os dados ficam em um único arquivo: <code>dados\psi.db</code>. Para levar o sistema para outro computador, copie a pasta inteira.</li>
+  <li>A cada vez que o sistema é aberto é feito um <b>backup automático</b> (ficam os 30 mais recentes). Você também pode fazer um manual a qualquer momento.</li>
+  <li><b>Para restaurar um backup</b>: feche o sistema, copie o arquivo desejado de <code>backups</code> para <code>dados</code> e renomeie para <code>psi.db</code>.</li>
+  <li><b>Zerar o banco</b> apaga os dados escolhidos. Antes de apagar, o sistema sempre cria um backup com o nome <code>antes_zerar_…</code>.</li>
+</ul>
+{% endcall %}
+
+<div class="grid g2">
+  <div class="card">
+    <h3>{{ ui.icon('db') }}Banco de dados</h3>
+    <div class="item"><span class="cinza">Arquivo</span><code style="margin-left:auto">{{ db_path }}</code></div>
+    <div class="item"><span class="cinza">Tamanho</span><b style="margin-left:auto">{{ db_kb }} KB</b></div>
+    <div class="item"><span class="cinza">Pacientes</span><b style="margin-left:auto">{{ contagem.pacientes }}</b></div>
+    <div class="item"><span class="cinza">Sessões</span><b style="margin-left:auto">{{ contagem.consultas }}</b></div>
+    <div class="item"><span class="cinza">Medicações</span><b style="margin-left:auto">{{ contagem.medicacoes }}</b></div>
+    <div class="item"><span class="cinza">Lançamentos de caixa</span><b style="margin-left:auto">{{ contagem.caixa }}</b></div>
+  </div>
+
+  <div class="card">
+    <h3>{{ ui.icon('save') }}Backups {{ ui.dica('Cópias do banco na pasta backups. psi_ = automático ao abrir; manual_ = botão; antes_zerar_ / antes_excluir_ = proteção antes de apagar.') }}</h3>
+    <form method="post" action="{{ url_for('backup_manual') }}" style="margin-bottom:10px"><button>{{ ui.icon('save') }}Fazer backup agora</button></form>
+    <div class="cinza" style="font-size:12.5px;margin-bottom:6px">Pasta: <code>{{ backup_dir }}</code></div>
+    <div style="max-height:260px;overflow:auto">
+    {% for b in backups %}
+      <div class="item" style="padding:6px 2px;font-size:13px"><code>{{ b.nome }}</code><span class="cinza" style="margin-left:auto">{{ b.quando }} · {{ b.kb }} KB</span></div>
+    {% else %}{{ ui.vazio("Nenhum backup ainda.", 'save') }}{% endfor %}
+    </div>
+  </div>
+
+  <div class="card zona-perigo" style="grid-column:1/-1">
+    <h3>{{ ui.icon('alert') }}Zerar banco de dados</h3>
+    <p style="margin-top:0">Use para começar do zero (por exemplo, depois de testar com os dados de exemplo). <b>A ação não pode ser desfeita pela tela</b>, mas um backup é criado automaticamente antes.</p>
+    <form method="post" action="{{ url_for('zerar_banco') }}" class="form" id="fzerar"
+          onsubmit="return confirm('Última confirmação: apagar os dados selecionados? Um backup será criado antes.')">
+      <label class="opcao"><input type="radio" name="escopo" value="tudo" required>
+        <div><b>Apagar tudo</b><small>Pacientes, sessões, anotações, medicações e caixa. O sistema volta ao estado de recém-instalado.</small></div></label>
+      <label class="opcao"><input type="radio" name="escopo" value="financeiro">
+        <div><b>Apagar só o financeiro</b><small>Remove todos os lançamentos de caixa e desmarca “pago” das sessões. Pacientes, sessões e anotações são mantidos.</small></div></label>
+      <div class="campo" style="max-width:360px;margin-top:12px">
+        {{ ui.rotulo('confirma', 'Digite ZERAR para confirmar', 'Proteção contra clique acidental: o botão só funciona com a palavra exata.', true) }}
+        <input id="confirma" name="confirma" required autocomplete="off" pattern="ZERAR" data-msg="Digite ZERAR em letras maiúsculas." data-msg-vazio="Digite ZERAR para confirmar.">
+      </div>
+      <button class="perigo-forte" id="bzerar" disabled>{{ ui.icon('trash') }}Zerar agora</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  const f = document.getElementById('fzerar'), b = document.getElementById('bzerar');
+  f.addEventListener('input', () => b.disabled = !(f.confirma.value === 'ZERAR' && f.querySelector('[name=escopo]:checked')));
+</script>
+{% endblock %}

@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block titulo %}{{ 'Editar' if pid else 'Novo' }} paciente{% endblock %}
+{% block corpo %}
+<div class="topo"><div><h1>{{ ui.icon('user') }}{{ 'Editar paciente' if pid else 'Novo paciente' }}</h1>
+  <div class="sub">Campos com <span class="req">*</span> são obrigatórios. Passe o mouse no <b>?</b> para ver a explicação de cada campo.</div></div></div>
+
+{% call ui.ajuda() %}
+<ul>
+  <li>Obrigatórios: <b>nome</b> e pelo menos <b>um contato</b> (telefone ou e-mail). O resto pode ser completado depois.</li>
+  <li>O sistema <b>confere os dados antes de gravar</b>: CPF com dígito verificador, DDD existente, e-mail no formato certo, data de nascimento não futura, valor numérico.</li>
+  <li>O nome é padronizado automaticamente (ex.: “MARIA DA SILVA” → “Maria da Silva”) e espaços extras são removidos.</li>
+  <li>Com um celular válido, o cadastro mostra um <b>link direto para o WhatsApp</b> do paciente.</li>
+  <li>CPF repetido é bloqueado, assim como o mesmo nome + mesma data de nascimento (evita cadastro duplicado).</li>
+</ul>
+{% endcall %}
+
+<form method="post" class="form">
+<div class="grid g2">
+  <div class="card">
+    <h3>{{ ui.icon('user') }}Dados pessoais</h3>
+    <div class="campo">
+      {{ ui.rotulo('nome', 'Nome completo', 'Nome civil ou social do paciente. Apenas letras, espaços, hífen e apóstrofo. Mínimo de 3 letras.', true) }}
+      <input id="nome" name="nome" class="{{ ui.inv('nome') }}" required minlength="3" maxlength="120" autocomplete="off"
+             pattern="[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'´`\-. ]*" data-msg="Use apenas letras (sem números ou símbolos)." data-msg-vazio="Informe o nome do paciente."
+             value="{{ p.nome or '' if p }}" autofocus>
+      {{ ui.erro('nome') }}
+    </div>
+    <div class="grid g2" style="gap:12px">
+      <div class="campo">
+        {{ ui.rotulo('nascimento', 'Data de nascimento', 'Usada para calcular a idade e mostrar aniversariantes no Início. Não pode ser uma data futura.') }}
+        <input type="date" id="nascimento" name="nascimento" class="{{ ui.inv('nascimento') }}" min="1900-01-01" max="{{ hoje }}"
+               data-msg-max="A data de nascimento não pode ser no futuro." value="{{ p.nascimento or '' if p }}">
+        {{ ui.erro('nascimento') }}
+      </div>
+      <div class="campo">
+        {{ ui.rotulo('cpf', 'CPF', 'Opcional. Útil para recibos e declaração do Imposto de Renda (Receita Saúde). O sistema confere os dígitos verificadores e impede CPF repetido.') }}
+        <input id="cpf" name="cpf" data-mask="cpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" class="{{ ui.inv('cpf') }}"
+               pattern="\d{3}\.\d{3}\.\d{3}-\d{2}" data-msg="CPF incompleto: são 11 dígitos." value="{{ p.cpf or '' if p }}">
+        {{ ui.erro('cpf') }}
+      </div>
+      <div class="campo">
+        {{ ui.rotulo('telefone', 'Celular / WhatsApp', 'DDD + número. Ex.: (21) 99999-8888. Com um número válido aparece um link verde que abre a conversa no WhatsApp.', false) }}
+        <input id="telefone" name="telefone" data-mask="tel" inputmode="tel" maxlength="15" placeholder="(00) 00000-0000" class="{{ ui.inv('telefone') }}"
+               pattern="\(\d{2}\) \d{4,5}-\d{4}" data-msg="Informe DDD + número completo." value="{{ p.telefone or '' if p }}">
+        {{ ui.erro('telefone') }}
+        <div class="dica-campo" id="wa-preview"></div>
+      </div>
+      <div class="campo">
+        {{ ui.rotulo('email', 'E-mail', 'Opcional. Usado para enviar recibos/comunicados. Formato: nome@provedor.com.br') }}
+        <input type="email" id="email" name="email" maxlength="120" placeholder="nome@provedor.com.br" class="{{ ui.inv('email') }}"
+               data-msg="E-mail inválido. Ex.: nome@provedor.com.br" value="{{ p.email or '' if p }}">
+        {{ ui.erro('email') }}
+      </div>
+    </div>
+    <div class="campo">
+      {{ ui.rotulo('endereco', 'Endereço', 'Opcional. Rua, número, bairro e cidade.') }}
+      <input id="endereco" name="endereco" maxlength="200" class="{{ ui.inv('endereco') }}" value="{{ p.endereco or '' if p }}">
+      {{ ui.erro('endereco') }}
+    </div>
+    <div class="campo">
+      {{ ui.rotulo('contato_emergencia', 'Contato de emergência', 'Quem avisar em caso de crise ou emergência: nome, parentesco e telefone.') }}
+      <input id="contato_emergencia" name="contato_emergencia" maxlength="150" placeholder="Nome — parentesco — telefone" class="{{ ui.inv('contato_emergencia') }}"
+             value="{{ p.contato_emergencia or '' if p }}">
+      {{ ui.erro('contato_emergencia') }}
+    </div>
+  </div>
+  <div class="card">
+    <h3>{{ ui.icon('note') }}Atendimento</h3>
+    <div class="grid g2" style="gap:12px">
+      <div class="campo">
+        {{ ui.rotulo('valor_sessao', 'Valor da sessão (R$)', 'Valor padrão cobrado deste paciente. É preenchido automaticamente ao agendar uma consulta (pode ser alterado em cada sessão). Deixe vazio se for gratuito/social.') }}
+        <input id="valor_sessao" name="valor_sessao" data-mask="moeda" inputmode="decimal" placeholder="150,00" class="{{ ui.inv('valor_sessao') }}"
+               value="{{ (p.valor_sessao|moeda_input) if p else '' }}">
+        {{ ui.erro('valor_sessao') }}
+      </div>
+      <div class="campo">
+        {{ ui.rotulo('ativo', 'Situação', 'Ativo: em atendimento. Inativo: alta, pausa ou desistência — some das listas do dia a dia, mas o histórico é mantido.') }}
+        <select id="ativo" name="ativo">
+          <option value="1" {{ 'selected' if not p or (p.ativo|string) != '0' }}>Ativo</option>
+          <option value="0" {{ 'selected' if p and (p.ativo|string) == '0' }}>Inativo / alta</option></select>
+      </div>
+    </div>
+    <div class="campo">
+      {{ ui.rotulo('queixa', 'Queixa principal / motivo da procura', 'Resumo do que trouxe o paciente à terapia, nas palavras dele ou suas. Até 5.000 caracteres.') }}
+      <textarea id="queixa" name="queixa" maxlength="5000" class="{{ ui.inv('queixa') }}">{{ p.queixa or '' if p }}</textarea>
+      {{ ui.erro('queixa') }}
+    </div>
+    <div class="campo">
+      {{ ui.rotulo('observacoes', 'Observações gerais', 'Informações úteis que não são de uma sessão específica: convênio, encaminhamento, preferências de horário, etc.') }}
+      <textarea id="observacoes" name="observacoes" maxlength="5000" class="{{ ui.inv('observacoes') }}">{{ p.observacoes or '' if p }}</textarea>
+      {{ ui.erro('observacoes') }}
+    </div>
+  </div>
+</div>
+<div class="acoes" style="margin-top:16px">
+  <button class="ok">{{ ui.icon('save') }}Salvar paciente</button>
+  <a class="btn sec" href="{{ url_for('paciente_detalhe', pid=pid) if pid else url_for('pacientes') }}">Cancelar</a>
+</div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+  const tel = document.getElementById('telefone'), prev = document.getElementById('wa-preview');
+  function wa(){ const d = tel.value.replace(/\D/g,'');
+    prev.innerHTML = (d.length === 10 || d.length === 11)
+      ? `<a class="wa" target="_blank" rel="noopener" href="https://wa.me/55${d}">Testar link do WhatsApp</a>` : ''; }
+  tel.addEventListener('input', wa); wa();
+</script>
+{% endblock %}

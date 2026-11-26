@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block titulo %}Pacientes{% endblock %}
+{% block corpo %}
+<div class="topo">
+  <div><h1>{{ ui.icon('users') }}Pacientes</h1><div class="sub">{{ lista|length }} encontrado(s)</div></div>
+  <a class="btn" href="{{ url_for('paciente_form') }}">{{ ui.icon('plus') }}Novo paciente</a>
+</div>
+{% call ui.ajuda() %}
+<ul>
+  <li><b>Buscar</b>: digite parte do nome, telefone, CPF ou e-mail e pressione Enter.</li>
+  <li><b>Ativos / Inativos / Todos</b>: pacientes que receberam alta ou pausaram ficam como <i>Inativos</i> — o histórico é mantido.</li>
+  <li>Clique no <b>cartão</b> para abrir o prontuário (histórico de sessões, medicações e dados).</li>
+  <li>O telefone em <b>verde</b> abre o WhatsApp; o e-mail abre seu programa de e-mail.</li>
+  <li>A etiqueta vermelha mostra o valor <b>em aberto</b> (sessões realizadas e não pagas).</li>
+</ul>
+{% endcall %}
+<div class="card" style="margin-bottom:16px">
+  <form class="busca" method="get">
+    <input name="q" value="{{ busca }}" maxlength="60" placeholder="Buscar por nome, telefone, CPF ou e-mail" autofocus>
+    <input type="hidden" name="f" value="{{ filtro }}">
+    <button class="sec">{{ ui.icon('search') }}Buscar</button>
+    {% if busca %}<a href="?f={{ filtro }}" class="cinza">limpar</a>{% endif %}
+    <div class="chips" style="margin-left:auto">
+      {% for k, l in [('ativos','Ativos'),('inativos','Inativos'),('todos','Todos')] %}
+        <a class="{{ 'on' if filtro==k }}" href="?f={{ k }}&q={{ busca|urlencode }}">{{ l }}</a>
+      {% endfor %}
+    </div>
+  </form>
+</div>
+<div class="grid g3">
+  {% for p in lista %}
+  <div class="card" style="cursor:pointer" onclick="if(!event.target.closest('a'))location='{{ url_for('paciente_detalhe', pid=p.id) }}'">
+    <div class="item" style="border:0;padding:0">
+      {{ ui.avatar(p.nome, p.cor) }}
+      <div class="info"><a class="nome" href="{{ url_for('paciente_detalhe', pid=p.id) }}">{{ p.nome }}</a>
+        <div class="meta">{% if p.nascimento %}{{ p.nascimento|idade }} anos{% endif %}{% if not p.ativo %}<span class="tag neutra">Inativo</span>{% endif %}</div></div>
+    </div>
+    <div style="margin-top:10px;font-size:13.5px">{{ ui.contatos(p.telefone, p.email) }}{% if not p.telefone and not p.email %}<span class="cinza">Sem contato cadastrado</span>{% endif %}</div>
+    <div class="acoes" style="margin-top:10px">
+      <span class="tag neutra" title="Sessões realizadas">{{ ui.icon('check') }}{{ p.sessoes }} sessões</span>
+      {% if p.meds %}<span class="tag" style="--c:#2c5f6e" title="Medicações em uso">{{ ui.icon('pill') }}{{ p.meds }}</span>{% endif %}
+      <span class="tag neutra" title="Valor padrão da sessão">{{ p.valor_sessao|brl }}</span>
+      {% if p.devendo %}<span class="tag no" title="Sessões realizadas não pagas">Em aberto {{ p.devendo|brl }}</span>{% endif %}
+    </div>
+    <div class="cinza" style="margin-top:8px;font-size:12px">Última sessão: {{ p.ultima|dt }}</div>
+  </div>
+  {% else %}
+  <div class="card" style="grid-column:1/-1">{{ ui.vazio("Nenhum paciente encontrado." ~ (" Tente outro termo de busca." if busca else " Clique em “Novo paciente” para começar."), 'users') }}</div>
+  {% endfor %}
+</div>
+{% endblock %}

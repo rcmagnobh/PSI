@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block titulo %}PSI{% endblock %} · Consultório</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232c5f6e'/><text x='16' y='23' font-size='20' font-family='Georgia' text-anchor='middle' fill='white'>Ψ</text></svg>">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+{% import "_macros.html" as ui with context %}
+<div class="app">
+  <aside class="side">
+    <a href="{{ url_for('dashboard') }}" class="logo"><span class="psi">Ψ</span>
+      <div>PSI<small>Consultório de Psicologia</small></div></a>
+    {% set ep = request.endpoint or '' %}
+    <nav class="nav">
+      <a href="{{ url_for('dashboard') }}" class="{{ 'on' if ep=='dashboard' }}" title="Resumo do dia">{{ ui.icon('home') }}<span>Início</span></a>
+      <a href="{{ url_for('agenda') }}" class="{{ 'on' if ep=='agenda' }}" title="Agenda semanal">{{ ui.icon('calendar') }}<span>Agenda</span></a>
+      <a href="{{ url_for('pacientes') }}" class="{{ 'on' if ep.startswith('paciente') or ep.startswith('medicacao') }}" title="Cadastro de pacientes">{{ ui.icon('users') }}<span>Pacientes</span></a>
+      <a href="{{ url_for('consulta_form') }}" class="{{ 'on' if ep=='consulta_form' }}" title="Agendar ou registrar sessão">{{ ui.icon('note') }}<span>Nova consulta</span></a>
+      <a href="{{ url_for('caixa') }}" class="{{ 'on' if ep=='caixa' }}" title="Entradas e saídas">{{ ui.icon('wallet') }}<span>Caixa</span></a>
+      <a href="{{ url_for('relatorios') }}" class="{{ 'on' if ep=='relatorios' }}" title="Gráficos e indicadores">{{ ui.icon('chart') }}<span>Relatórios</span></a>
+      <div class="sep"></div>
+      <a href="{{ url_for('configuracoes') }}" class="{{ 'on' if ep=='configuracoes' }}" title="Backup e zerar banco">{{ ui.icon('gear') }}<span>Configurações</span></a>
+    </nav>
+    <div class="rodape">
+      {{ ui.icon('shield') }} Dados gravados somente neste computador.
+      <form method="post" action="{{ url_for('backup_manual') }}"><button class="mini" title="Cria uma cópia do banco na pasta backups">{{ ui.icon('save') }}Fazer backup agora</button></form>
+    </div>
+  </aside>
+  <main class="main">
+    {% with msgs = get_flashed_messages(with_categories=true) %}
+      {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ ui.icon('check' if cat=='ok' else 'alert') }}{{ m }}</div>{% endfor %}
+    {% endwith %}
+    {% block corpo %}{% endblock %}
+  </main>
+</div>
+<script>
+/* ---------- máscaras de digitação ---------- */
+const so = (v) => v.replace(/\D/g, '');
+const MASCARAS = {
+  cpf: v => { v = so(v).slice(0, 11);
+    return v.replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2'); },
+  tel: v => { v = so(v).slice(0, 11);
+    if (v.length <= 2) return v.length ? '(' + v : '';
+    if (v.length <= 6) return `(${v.slice(0,2)}) ${v.slice(2)}`;
+    if (v.length <= 10) return `(${v.slice(0,2)}) ${v.slice(2,6)}-${v.slice(6)}`;
+    return `(${v.slice(0,2)}) ${v.slice(2,7)}-${v.slice(7)}`; },
+  moeda: v => v.replace(/[^\d,.]/g, '').slice(0, 14),
+};
+document.querySelectorAll('[data-mask]').forEach(el => {
+  const f = MASCARAS[el.dataset.mask];
+  el.addEventListener('input', () => { const p = el.value.length; el.value = f(el.value); });
+  if (el.dataset.mask === 'moeda') el.addEventListener('blur', () => {
+    let v = el.value.trim(); if (!v) return;
+    if (/^\d+\.\d{1,2}$/.test(v)) v = v.replace('.', ',');
+    const n = Number(v.replace(/\./g, '').replace(',', '.'));
+    if (!isNaN(n)) el.value = n.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  });
+});
+/* ---------- contador de caracteres ---------- */
+document.querySelectorAll('textarea[maxlength], input[data-contador]').forEach(el => {
+  const c = document.createElement('div'); c.className = 'contador'; el.after(c);
+  const at = () => c.textContent = `${el.value.length} / ${el.maxLength}`; el.addEventListener('input', at); at();
+});
+/* ---------- mensagens de validação em português ---------- */
+document.querySelectorAll('input, select, textarea').forEach(el => {
+  el.addEventListener('invalid', () => {
+    const v = el.validity;
+    let m = el.dataset.msg || '';
+    if (v.valueMissing) m = el.dataset.msgVazio || 'Preencha este campo.';
+    else if (v.patternMismatch || v.typeMismatch) m = el.dataset.msg || 'Formato inválido.';
+    else if (v.tooShort) m = `Mínimo de ${el.minLength} caracteres.`;
+    else if (v.rangeOverflow) m = el.dataset.msgMax || 'Valor acima do permitido.';
+    else if (v.rangeUnderflow) m = el.dataset.msgMin || 'Valor abaixo do permitido.';
+    el.setCustomValidity(m);
+  });
+  el.addEventListener('input', () => { el.setCustomValidity(''); el.classList.remove('inv'); });
+  el.addEventListener('change', () => el.setCustomValidity(''));
+});
+/* ---------- evita clique duplo em "Salvar" (registro duplicado) ---------- */
+document.querySelectorAll('form[method=post]').forEach(f => f.addEventListener('submit', e => {
+  if (f.dataset.enviando) { e.preventDefault(); return; }
+  f.dataset.enviando = 1; setTimeout(() => delete f.dataset.enviando, 4000);
+}));
+/* ---------- foca no primeiro campo com erro ---------- */
+const inv = document.querySelector('.inv'); if (inv) inv.focus();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

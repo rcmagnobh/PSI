@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block titulo %}{{ 'Consulta' if cid else 'Nova consulta' }}{% endblock %}
+{% block corpo %}
+<div class="topo"><div><h1>{{ ui.icon('note') }}{{ 'Sessão' if cid else 'Nova consulta' }}</h1>
+  <div class="sub">Agende, registre a evolução e o pagamento na mesma tela.</div></div></div>
+
+{% call ui.ajuda() %}
+<ul>
+  <li><b>Agendar</b>: escolha paciente, data e hora, deixe o status em <b>Agendada</b> e salve. Use <b>Repetir semanalmente</b> para já marcar as próximas semanas no mesmo horário.</li>
+  <li><b>Depois do atendimento</b>: abra a sessão, mude o status para <b>Realizada</b> (ou <b>Faltou</b>), escreva a evolução e, se recebeu, marque <b>Pagamento recebido</b>.</li>
+  <li>O valor é preenchido com o valor padrão do paciente — altere se esta sessão tiver preço diferente.</li>
+  <li>Regras conferidas ao salvar: não há duas sessões no mesmo dia e horário; sessão futura não pode ser “Realizada/Faltou”; pago exige valor &gt; 0; cancelada não pode estar paga.</li>
+  <li>Ao marcar como pago, a entrada vai <b>automaticamente para o caixa</b>. Desmarcando, o lançamento é removido.</li>
+</ul>
+{% endcall %}
+
+{% if not pacs %}
+  <div class="card">{{ ui.vazio("Cadastre um paciente antes de agendar.", 'users') }}
+    <div style="text-align:center"><a class="btn" href="{{ url_for('paciente_form') }}">{{ ui.icon('plus') }}Novo paciente</a></div></div>
+{% else %}
+<form method="post" class="form" action="{{ request.path }}">
+<input type="hidden" name="voltar" value="{{ voltar }}">
+<div class="grid g2">
+  <div class="card">
+    <h3>{{ ui.icon('calendar') }}Quando e quem</h3>
+    <div class="campo">
+      {{ ui.rotulo('pac', 'Paciente', 'Somente pacientes ativos aparecem. Para atender um inativo, reative-o no cadastro.', true) }}
+      <select name="paciente_id" id="pac" required class="{{ ui.inv('paciente_id') }}" data-msg-vazio="Selecione o paciente.">
+        <option value="">Selecione…</option>
+        {% for x in pacs %}<option value="{{ x.id }}" data-valor="{{ x.valor_sessao }}" {{ 'selected' if (c.paciente_id|string) == (x.id|string) }}>{{ x.nome }}</option>{% endfor %}
+      </select>{{ ui.erro('paciente_id') }}
+    </div>
+    <div class="grid g3" style="gap:12px">
+      <div class="campo">{{ ui.rotulo('data', 'Data', 'Dia da sessão. Pode ser passada (para registrar uma sessão já feita) ou futura (até 2 anos).', true) }}
+        <input type="date" id="data" name="data" required min="2000-01-01" class="{{ ui.inv('data') }}" value="{{ c.data or '' }}">{{ ui.erro('data') }}</div>
+      <div class="campo">{{ ui.rotulo('hora', 'Hora', 'Horário de início. O sistema avisa se já houver outra sessão nesse mesmo dia e horário.', true) }}
+        <input type="time" id="hora" name="hora" required class="{{ ui.inv('hora') }}" value="{{ c.hora or '' }}" data-msg-vazio="Informe o horário.">{{ ui.erro('hora') }}</div>
+      <div class="campo">{{ ui.rotulo('duracao', 'Duração', 'Tempo da sessão em minutos (entre 10 e 300).') }}
+        <input type="number" id="duracao" name="duracao" min="10" max="300" step="5" list="duracoes" class="{{ ui.inv('duracao') }}" value="{{ c.duracao or 50 }}"
+               data-msg-min="Mínimo 10 minutos." data-msg-max="Máximo 300 minutos.">
+        <datalist id="duracoes">{% for d in DURACOES %}<option value="{{ d }}">{% endfor %}</datalist>{{ ui.erro('duracao') }}</div>
+    </div>
+    <div class="campo">
+      {{ ui.rotulo('status', 'Status', 'Agendada: marcada, ainda não aconteceu. Realizada: atendimento feito. Faltou: paciente não veio sem avisar. Cancelada: desmarcada (não conta no financeiro).') }}
+      <div class="radio-status">
+      {% for k, st in STATUS.items() %}
+        <label style="--c:{{ st[1] }}"><input type="radio" name="status" value="{{ k }}" {{ 'checked' if (c.status or 'agendada') == k }}>{{ ui.icon(st[2]) }}{{ st[0] }}</label>
+      {% endfor %}
+      </div>{{ ui.erro('status') }}
+    </div>
+    {% if not cid %}
+    <div class="campo">{{ ui.rotulo('repetir', 'Repetir semanalmente', 'Cria automaticamente as próximas sessões no mesmo dia da semana e horário, com status Agendada. Datas com conflito de horário são puladas e informadas.') }}
+      <select id="repetir" name="repetir" class="{{ ui.inv('repetir') }}">
+        {% for n in REPETICOES %}<option value="{{ n }}" {{ 'selected' if (c.repetir|string) == (n|string) }}>{{ 'Não repetir' if n == 0 else '+' ~ n ~ ' semanas (' ~ (n+1) ~ ' sessões no total)' }}</option>{% endfor %}
+      </select>{{ ui.erro('repetir') }}</div>
+    {% endif %}
+  </div>
+  <div class="card">
+    <h3>{{ ui.icon('money') }}Pagamento</h3>
+    <div class="grid g2" style="gap:12px">
+      <div class="campo">{{ ui.rotulo('valor', 'Valor (R$)', 'Preço desta sessão. Vem do cadastro do paciente; altere se for diferente. Use vírgula para centavos: 150,00') }}
+        <input id="valor" name="valor" data-mask="moeda" inputmode="decimal" placeholder="150,00" class="{{ ui.inv('valor') }}" value="{{ c.valor|moeda_input }}">{{ ui.erro('valor') }}</div>
+      <div class="campo">{{ ui.rotulo('forma', 'Forma de pagamento', 'Como o paciente pagou. Aparece no caixa e no relatório de recebimentos.') }}
+        <select id="forma" name="forma_pagamento" class="{{ ui.inv('forma_pagamento') }}">
+        {% for fp in FORMAS_PGTO %}<option {{ 'selected' if c.forma_pagamento == fp }}>{{ fp }}</option>{% endfor %}</select>{{ ui.erro('forma_pagamento') }}</div>
+    </div>
+    <label class="check" style="background:#f5f7f9;border:1px solid var(--borda);padding:11px;border-radius:8px">
+      <input type="checkbox" name="pago" value="1" {{ 'checked' if (c.pago|string) in ('1','on') }}> Pagamento recebido
+      {{ ui.dica('Marque quando o dinheiro entrar. A sessão é lançada no caixa automaticamente, na data da sessão.') }}</label>
+    {{ ui.erro('pago') }}
+    <p class="cinza" style="font-size:13px;margin-bottom:0">Desmarcar remove o lançamento correspondente do caixa.</p>
+  </div>
+  <div class="card" style="grid-column:1/-1">
+    <h3>{{ ui.icon('note') }}Evolução / anotações da sessão {{ ui.dica('Registro do atendimento: temas trabalhados, observações clínicas, intervenções, encaminhamentos e combinados. Até 20.000 caracteres.') }}</h3>
+    <textarea name="anotacoes" maxlength="20000" style="min-height:220px" class="{{ ui.inv('anotacoes') }}"
+      placeholder="Temas trabalhados, observações, intervenções, encaminhamentos, combinados para a próxima sessão…">{{ c.anotacoes or '' }}</textarea>{{ ui.erro('anotacoes') }}
+  </div>
+</div>
+<div class="acoes" style="margin-top:16px">
+  <button class="ok">{{ ui.icon('save') }}Salvar</button>
+  <a class="btn sec" href="{{ voltar or (url_for('paciente_detalhe', pid=c.paciente_id) if cid else url_for('agenda')) }}">Cancelar</a>
+</div>
+</form>
+{% if cid %}
+<form method="post" action="{{ url_for('consulta_excluir', cid=cid) }}" onsubmit="return confirm('Excluir esta sessão? O lançamento no caixa (se houver) também será removido.')" style="margin-top:14px">
+  <button class="perigo mini">{{ ui.icon('trash') }}Excluir sessão</button></form>
+{% endif %}
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+  const pac = document.getElementById('pac'), val = document.getElementById('valor');
+  if (pac) {
+    const fmt = n => Number(n).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    pac.addEventListener('change', () => { const o = pac.selectedOptions[0];
+      if (o && o.dataset.valor && Number(o.dataset.valor) > 0) val.value = fmt(o.dataset.valor); });
+    if (!val.value && pac.selectedOptions[0] && Number(pac.selectedOptions[0].dataset.valor) > 0) val.value = fmt(pac.selectedOptions[0].dataset.valor);
+  }
+</script>
+{% endblock %}
